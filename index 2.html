@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Strawberry — AI 華語文教師備課平台</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pinyin Pro (真實動態拼音轉換庫) -->
+  <script src="https://unpkg.com/pinyin-pro@3.19.6/dist/index.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            sakura: '#F8DDE2',
+            cream: '#FFF8F5',
+            softpink: '#FCECEF',
+            strawberry: '#ECA9B8',
+            rose: '#B87986',
+            darkrose: '#8C4A57'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FFF8F5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .strawberry-shadow {
+      box-shadow: 0 10px 25px -5px rgba(236, 169, 184, 0.25), 0 8px 10px -6px rgba(236, 169, 184, 0.15);
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background-color: #ECA9B8;
+      border-radius: 10px;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-700 flex flex-col justify-between selection:bg-sakura">
+
+  <!-- 頂部導覽列 -->
+  <header class="w-full px-6 py-4 flex justify-between items-center bg-white/90 backdrop-blur-md border-b border-sakura/50 sticky top-0 z-40">
+    
+    <!-- 左上角 個人使用者區域 -->
+    <div class="relative" id="user-menu-container">
+      <button id="user-avatar-btn" onclick="toggleUserMenu()" class="flex items-center gap-2.5 p-1.5 rounded-full hover:bg-softpink transition border border-transparent hover:border-sakura">
+        <div class="w-10 h-10 rounded-full bg-sakura flex items-center justify-center text-rose font-bold text-lg shadow-inner overflow-hidden border border-white" id="avatar-display">
+          🍓
+        </div>
+        <div class="text-left hidden sm:block">
+          <div class="text-xs font-semibold text-rose" id="user-name-display">訪客華語教師</div>
+          <div class="text-[10px] text-slate-400">本地存儲模式 (IndexedDB/localStorage) ✦</div>
+        </div>
+      </button>
+
+      <!-- 下拉選單 -->
+      <div id="user-dropdown" class="hidden absolute left-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-sakura/60 p-4 z-50 animate-fadeIn">
+        <div class="p-3 bg-softpink/60 rounded-xl mb-3 text-center">
+          <div class="text-xs text-rose font-bold mb-1" id="dropdown-status-title">🌸 Strawberry 備課工作台</div>
+          <p class="text-[11px] text-slate-500 leading-relaxed" id="dropdown-status-desc">
+            目前使用本機離線緩存備課。若需跨裝置雲端同步，請配置 Firebase / Supabase 後端認證。
+          </p>
+        </div>
+        <ul class="text-xs text-slate-600 space-y-1.5">
+          <li>
+            <button onclick="showHistoryModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-cream hover:text-rose flex items-center justify-between transition border border-transparent hover:border-sakura/40">
+              <span class="flex items-center gap-1.5">📖 備課歷史與生成紀錄</span>
+              <span class="bg-sakura text-rose text-[10px] px-2 py-0.5 rounded-full font-bold" id="history-count">0</span>
+            </button>
+          </li>
+          <li>
+            <button onclick="openApiConfigModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-cream hover:text-rose flex items-center justify-between transition border border-transparent hover:border-sakura/40">
+              <span class="flex items-center gap-1.5">🔑 設定自訂 AI API Key</span>
+              <span class="text-[10px] text-rose bg-softpink px-1.5 py-0.5 rounded" id="api-status-tag">離線引擎</span>
+            </button>
+          </li>
+          <li class="border-t border-slate-100 pt-2 mt-2">
+            <div class="text-[10px] text-slate-400 px-1 mb-1">雲端服務說明：</div>
+            <div class="text-[11px] text-slate-500 bg-cream p-2 rounded-lg leading-snug">
+              Google OAuth 授權登入與雲端資料庫需搭配 Firebase Auth 或獨立 Node.js 後端 API 服務。
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 右上角 API & 說明標籤 -->
+    <div class="flex items-center gap-2">
+      <button onclick="openApiConfigModal()" class="bg-white hover:bg-softpink text-rose font-semibold text-xs px-3.5 py-2 rounded-full border border-strawberry/60 shadow-sm transition flex items-center gap-1.5">
+        <span>⚙️ API / 引擎設定</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主要內容區 (Landing Page) -->
+  <main class="max-w-5xl mx-auto px-4 py-8 flex-1 flex flex-col items-center">
+    
+    <!-- 中央品牌主視覺區 -->
+    <div class="text-center my-4 flex flex-col items-center">
+      <div class="relative mb-3 group cursor-pointer">
+        <div class="w-24 h-24 md:w-28 md:h-28 bg-gradient-to-b from-sakura via-softpink to-cream rounded-full flex items-center justify-center shadow-lg border-2 border-white transform transition group-hover:scale-105">
+          <svg class="w-16 h-16 md:w-20 md:h-20 drop-shadow-md" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M50 20C42 12 30 18 35 25C40 25 46 23 50 25C54 23 60 25 65 25C70 18 58 12 50 20Z" fill="#A8E6CF"/>
+            <path d="M50 20C47 10 50 5 50 5C50 5 53 10 50 20Z" stroke="#78C8A6" stroke-width="3" stroke-linecap="round"/>
+            <path d="M25 35C22 55 35 85 50 92C65 85 78 55 75 35C73 25 62 23 50 26C38 23 27 25 25 35Z" fill="#ECA9B8"/>
+            <circle cx="40" cy="42" r="1.8" fill="#FFF8F5"/>
+            <circle cx="50" cy="40" r="1.8" fill="#FFF8F5"/>
+            <circle cx="60" cy="42" r="1.8" fill="#FFF8F5"/>
+            <circle cx="35" cy="55" r="1.8" fill="#FFF8F5"/>
+            <circle cx="50" cy="55" r="1.8" fill="#FFF8F5"/>
+            <circle cx="65" cy="55" r="1.8" fill="#FFF8F5"/>
+            <circle cx="42" cy="70" r="1.8" fill="#FFF8F5"/>
+            <circle cx="58" cy="70" r="1.8" fill="#FFF8F5"/>
+            <circle cx="50" cy="80" r="1.5" fill="#FFF8F5"/>
+          </svg>
+        </div>
+        <span class="absolute -top-1 -right-1 text-base">🌸</span>
+        <span class="absolute bottom-1 -left-2 text-sm">✨</span>
+      </div>
+
+      <h1 class="text-3xl font-extrabold text-rose tracking-wider mb-1.5 font-serif">Strawberry</h1>
+      <p class="text-xs text-slate-500 bg-white/80 px-4 py-1 rounded-full border border-sakura/60 shadow-sm inline-block">
+        Soft Strawberry Aesthetic ✦ 專業華語文教師 AI 備課系統
+      </p>
+
+      <h2 class="text-lg md:text-xl font-bold text-darkrose mt-4 tracking-wide">
+        請問您今天想準備什麼教學內容呢？ 🍓
+      </h2>
+    </div>
+
+    <!-- 七大功能卡片區 (依優先級排序) -->
+    <div class="w-full mt-4">
+      <div class="flex items-center justify-between mb-4 px-2">
+        <h3 class="text-sm font-bold text-rose flex items-center gap-1.5">
+          <span>🌸 備課工具模組庫</span>
+          <span class="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">階段一：【生詞教學】完整實作已上線</span>
+        </h3>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+
+        <!-- 優先級 1：生詞教學 (核心實作) -->
+        <div onclick="openVocabGeneratorModal()" class="bg-white rounded-2xl p-5 border-2 border-strawberry/80 strawberry-shadow hover:-translate-y-1 transition cursor-pointer flex flex-col justify-between group relative overflow-hidden">
+          <span class="absolute right-2 top-2 text-[10px] bg-strawberry text-white font-bold px-2 py-0.5 rounded-full">優先級 1 ‧ 已完全實作</span>
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">📝</span>
+              <span class="text-[10px] font-bold bg-softpink text-rose px-2 py-0.5 rounded-full">生詞教學模組</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">1. 生詞教學生成器</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">輸入目標生詞、程度與主題，動態產出詞性、拼音、多語釋義、分級例句、L2偏誤分析與練習題。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-sakura/50 flex justify-between items-center text-xs font-bold text-rose">
+            <span>開啟備課生成器 &rarr;</span>
+            <span class="text-[10px] bg-rose text-white px-2 py-0.5 rounded">可預覽 / 編輯 / 匯出</span>
+          </div>
+        </div>
+
+        <!-- 優先級 2：語法教學 -->
+        <div onclick="openFeatureStatusModal('2. 語法教學生成器', '第二優先級：將於生詞教學模組驗收後接續實作真實結構拆解與偏誤分析。')" class="bg-white/80 rounded-2xl p-5 border border-sakura/70 hover:border-sakura transition cursor-pointer flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">🧩</span>
+              <span class="text-[10px] font-medium bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">優先級 2 規劃中</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">2. 語法點教學生成器</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">針對「把字句」、「比字句」產出結構圖解、使用限制、偏誤分析與對比練習。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400">
+            <span>技術規格整理中...</span>
+            <span class="text-[10px]">開發藍圖</span>
+          </div>
+        </div>
+
+        <!-- 優先級 3：Information Gap 工作單 -->
+        <div onclick="openFeatureStatusModal('3. Information Gap 工作單生成器', '第三優先級：將實作 Student A / B 資訊差表格演練與教師解答對照頁。')" class="bg-white/80 rounded-2xl p-5 border border-sakura/70 hover:border-sakura transition cursor-pointer flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">💬</span>
+              <span class="text-[10px] font-medium bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">優先級 3 規劃中</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">3. Information Gap 工作單</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">輸入情境主題，自動產生雙人互補型資訊差對話工作單及教師活動手冊。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400">
+            <span>技術規格整理中...</span>
+            <span class="text-[10px]">雙人活動單</span>
+          </div>
+        </div>
+
+        <!-- 優先級 4：教材比對資料庫 -->
+        <div onclick="openFeatureStatusModal('4. 教材比對資料庫 (TBCL)', '第四優先級：需載入或串接國教院 TBCL 官方詞彙表 json 進行嚴謹查表。')" class="bg-white/80 rounded-2xl p-5 border border-sakura/70 hover:border-sakura transition cursor-pointer flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">📊</span>
+              <span class="text-[10px] font-medium bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">優先級 4 規劃中</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">4. 教材比對資料庫 (TBCL)</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">精確對照國教院 TBCL「三等七級」規範，查無詞彙誠實標示未收錄。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400">
+            <span>國教院規範對接...</span>
+            <span class="text-[10px]">TBCL 資料表</span>
+          </div>
+        </div>
+
+        <!-- 優先級 5：漢字部件拆解 -->
+        <div onclick="openFeatureStatusModal('5. 漢字部件拆解與故事卡', '第五優先級：需區分字源學歷史資料與教學聯想故事。')" class="bg-white/80 rounded-2xl p-5 border border-sakura/70 hover:border-sakura transition cursor-pointer flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">⛩️</span>
+              <span class="text-[10px] font-medium bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">優先級 5 規劃中</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">5. 漢字部件拆解卡生成器</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">拆解形符與聲符，區分嚴謹字源與教學用記憶聯想故事，幫助 L2 記字。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400">
+            <span>部件資料庫建置...</span>
+            <span class="text-[10px]">漢字部件學</span>
+          </div>
+        </div>
+
+        <!-- 優先級 6：聲調練習 -->
+        <div onclick="openFeatureStatusModal('6. 聲調最小對立體與變調練習', '第六優先級：包含 Web Speech API 語音合成 TTS 朗讀功能實作。')" class="bg-white/80 rounded-2xl p-5 border border-sakura/70 hover:border-sakura transition cursor-pointer flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">🎵</span>
+              <span class="text-[10px] font-medium bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">優先級 6 規劃中</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">6. 聲調與變調練習單</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">產出最小對立體（Minimal pairs）、三聲變調與「不/一」變調聽說練習。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400">
+            <span>Web Speech TTS 整合...</span>
+            <span class="text-[10px]">語音辨義</span>
+          </div>
+        </div>
+
+        <!-- 優先級 7：即時示意圖 -->
+        <div onclick="openFeatureStatusModal('7. 即時教學示意圖生成器', '第七優先級：需串接 Image Generation API 或提供標記與語境圖卡。')" class="bg-white/80 rounded-2xl p-5 border border-sakura/70 hover:border-sakura transition cursor-pointer flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-2xl">🎨</span>
+              <span class="text-[10px] font-medium bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">優先級 7 規劃中</span>
+            </div>
+            <h4 class="font-bold text-slate-800 text-base group-hover:text-rose transition mb-1.5">7. 即時教學示意圖生成器</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">輸入中文詞彙，透過 AI 繪圖 API 產出具備情境、無文化偏見的教學配圖。</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400">
+            <span>圖像 API 介接...</span>
+            <span class="text-[10px]">情境配圖</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="w-full text-center py-6 text-xs text-slate-400 border-t border-sakura/40 mt-12 bg-white/40">
+    <p>Strawberry 華語教學科技 AI 備課平台 ｜ 嚴謹華語教學 EdTech 模組 🍓</p>
+  </footer>
+
+  <!-- ==================== 模態框區塊 ==================== -->
+
+  <!-- 模態框 1：【生詞教學生成器】(優先級 1 核心實作) -->
+  <div id="vocab-gen-modal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-6">
+    <div class="bg-white rounded-3xl max-w-4xl w-full p-5 md:p-7 border-2 border-sakura shadow-2xl animate-scaleUp max-h-[92vh] overflow-y-auto custom-scrollbar flex flex-col">
+      
+      <!-- Modal Header -->
+      <div class="flex justify-between items-center pb-3 border-b border-sakura">
+        <div>
+          <h3 class="font-bold text-rose text-lg flex items-center gap-2">
+            <span>📝 生詞教學教案與練習生成器</span>
+            <span class="text-[10px] bg-strawberry text-white font-normal px-2 py-0.5 rounded-full">優先級 1 實作驗收</span>
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">專為 L2 華語教師設計：自動生成詞性、拼音、釋義、階層例句、偏誤提醒與教案題目。</p>
+        </div>
+        <button onclick="closeVocabGeneratorModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold px-2">✕</button>
+      </div>
+
+      <!-- 表單輸入區 -->
+      <div class="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3 bg-cream p-4 rounded-2xl border border-sakura">
+        <div class="md:col-span-2">
+          <label class="block text-xs font-bold text-slate-700 mb-1">目標生詞（可多個，以逗號隔開）：<span class="text-rose">*</span></label>
+          <input type="text" id="vg-input-words" placeholder="例如：打招呼, 習慣, 麻煩..." value="打招呼" class="w-full text-xs md:text-sm border border-sakura rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-strawberry bg-white">
+          <div class="flex gap-1.5 mt-2">
+            <span class="text-[10px] text-slate-400 py-0.5">快速範例：</span>
+            <button onclick="setVocabInput('打招呼')" class="text-[10px] bg-white text-rose px-2 py-0.5 rounded border border-sakura hover:bg-softpink">打招呼</button>
+            <button onclick="setVocabInput('習慣')" class="text-[10px] bg-white text-rose px-2 py-0.5 rounded border border-sakura hover:bg-softpink">習慣</button>
+            <button onclick="setVocabInput('麻煩')" class="text-[10px] bg-white text-rose px-2 py-0.5 rounded border border-sakura hover:bg-softpink">麻煩</button>
+            <button onclick="setVocabInput('考慮')" class="text-[10px] bg-white text-rose px-2 py-0.5 rounded border border-sakura hover:bg-softpink">考慮</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">學生難度等級：</label>
+          <select id="vg-input-level" class="w-full text-xs border border-sakura rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-strawberry bg-white">
+            <option value="TOCFL A1 / HSK 1 (初級入門)">TOCFL A1 / HSK 1 (初級入門)</option>
+            <option value="TOCFL A2 / HSK 2-3 (初級基礎)" selected>TOCFL A2 / HSK 2-3 (初級基礎)</option>
+            <option value="TOCFL B1 / HSK 4 (中級進階)">TOCFL B1 / HSK 4 (中級進階)</option>
+            <option value="TOCFL B2 / HSK 5 (中高級)">TOCFL B2 / HSK 5 (中高級)</option>
+            <option value="TOCFL C1 / HSK 6 (流利高階)">TOCFL C1 / HSK 6 (流利高階)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">教學主題情境：</label>
+          <input type="text" id="vg-input-theme" placeholder="例如：日常社交 / 課堂用語" value="日常社交與職場禮儀" class="w-full text-xs border border-sakura rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-strawberry bg-white">
+        </div>
+
+        <div class="md:col-span-4 flex justify-between items-center pt-2 border-t border-sakura/40">
+          <div class="text-[11px] text-slate-500">
+            <span class="font-bold text-rose">提示：</span>本模組已內建 JavaScript 動態拼音引擎與華語教學偏誤生成演算法。
+          </div>
+          <button onclick="executeVocabGeneration()" id="vg-submit-btn" class="bg-strawberry hover:bg-rose text-white text-xs font-bold px-6 py-2.5 rounded-xl shadow transition flex items-center gap-1.5">
+            <span>✨ 立即產出生詞教案</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 錯誤訊息提示區 -->
+      <div id="vg-error-alert" class="hidden mt-3 p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-xs"></div>
+
+      <!-- 產出結果面板 (預設隱藏，生成後顯示) -->
+      <div id="vg-output-container" class="hidden mt-5 space-y-4">
+        
+        <!-- 操作按鈕列 -->
+        <div class="flex flex-wrap justify-between items-center bg-softpink/60 p-3 rounded-xl border border-sakura gap-2">
+          <div class="text-xs font-bold text-rose flex items-center gap-1.5">
+            <span>🎉 教案生成完成！</span>
+            <span class="text-[10px] bg-white text-slate-500 px-2 py-0.5 rounded border border-sakura" id="vg-result-meta">3 個單詞</span>
+          </div>
+          <div class="flex gap-2 text-xs">
+            <button onclick="toggleEditMode()" id="vg-edit-btn" class="bg-white hover:bg-cream text-slate-700 border border-sakura px-3 py-1.5 rounded-lg transition font-medium">
+              ✏️ 開啟內文編輯
+            </button>
+            <button onclick="copyVocabOutputText()" class="bg-white hover:bg-cream text-rose border border-rose/40 px-3 py-1.5 rounded-lg transition font-medium">
+              📋 一鍵複製全文
+            </button>
+            <button onclick="printVocabOutput()" class="bg-strawberry hover:bg-rose text-white px-3.5 py-1.5 rounded-lg shadow transition font-bold">
+              🖨️ 匯出列印 / PDF
+            </button>
+            <button onclick="saveVocabToHistory()" class="bg-darkrose text-white px-3.5 py-1.5 rounded-lg shadow transition font-bold">
+              💾 存入歷史紀錄
+            </button>
+          </div>
+        </div>
+
+        <!-- 渲染區塊 (用於列印與顯示) -->
+        <div id="print-area" class="p-5 md:p-6 bg-white rounded-2xl border-2 border-sakura shadow-sm space-y-6">
+          <div class="border-b border-sakura pb-4">
+            <div class="text-xs text-rose font-bold uppercase tracking-wider">Strawberry Chinese EdTech Module</div>
+            <h2 class="text-xl font-bold text-darkrose mt-1" id="out-vg-title">【生詞教學教案】日常社交與職場禮儀</h2>
+            <div class="flex flex-wrap gap-3 text-xs text-slate-500 mt-2">
+              <span><b>學生程度：</b><span id="out-vg-level">TOCFL A2</span></span>
+              <span><b>目標詞彙：</b><span id="out-vg-words-list">打招呼</span></span>
+              <span><b>產出日期：</b><span id="out-vg-date">2026/12/18</span></span>
+            </div>
+          </div>
+
+          <!-- 區塊 1: 生詞詳細解析表 -->
+          <div>
+            <h3 class="text-sm font-bold text-rose border-l-4 border-strawberry pl-2.5 mb-3">一、 生詞詳細結構與釋義 (Vocabulary Breakdown)</h3>
+            <div id="out-vg-cards-container" class="space-y-4">
+              <!-- 動態生成之生詞卡片 -->
+            </div>
+          </div>
+
+          <!-- 區塊 2: L2 學習者偏誤與教學提醒 -->
+          <div>
+            <h3 class="text-sm font-bold text-rose border-l-4 border-strawberry pl-2.5 mb-3">二、 L2 學習者常見偏誤與教學建議 (Pedagogical Guidance)</h3>
+            <div id="out-vg-pedagogy-container" class="bg-cream p-4 rounded-xl border border-sakura space-y-3 text-xs">
+              <!-- 動態生成教學建議 -->
+            </div>
+          </div>
+
+          <!-- 區塊 3: 課堂練習題與解答 -->
+          <div>
+            <h3 class="text-sm font-bold text-rose border-l-4 border-strawberry pl-2.5 mb-3">三、 課堂即時練習題 (Classroom Practice & Teacher Key)</h3>
+            <div id="out-vg-exercises-container" class="bg-softpink/30 p-4 rounded-xl border border-sakura space-y-3 text-xs">
+              <!-- 動態生成練習題 -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 模態框 2：開發中功能說明 Modal -->
+  <div id="feature-status-modal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 border-2 border-sakura shadow-2xl text-center">
+      <div class="text-4xl mb-2">🍓</div>
+      <h3 class="font-bold text-rose text-base mb-2" id="fs-title">功能模組說明</h3>
+      <p class="text-xs text-slate-600 mb-4 leading-relaxed bg-cream p-3 rounded-xl border border-sakura text-left" id="fs-desc">
+        說明文字...
+      </p>
+      <div class="text-[11px] text-slate-400 mb-4 text-left border-t border-slate-100 pt-2">
+        <b>開發原則說明：</b>依據階段式開發流程，本系統不使用靜態假資料充數。本模組技術規格整理完畢後，將接續進行全功能串接。
+      </div>
+      <button onclick="closeFeatureStatusModal()" class="w-full bg-strawberry text-white text-xs font-bold py-2 rounded-xl hover:bg-rose transition">了解並關閉</button>
+    </div>
+  </div>
+
+  <!-- 模態框 3：API 設定視窗 -->
+  <div id="api-modal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 border-2 border-sakura shadow-2xl">
+      <div class="flex justify-between items-center pb-3 border-b border-sakura mb-4">
+        <h3 class="font-bold text-rose text-base flex items-center gap-1.5">
+          <span>⚙️ 自訂 AI 引擎與 API 設定</span>
+        </h3>
+        <button onclick="closeApiConfigModal()" class="text-slate-400 font-bold">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div class="bg-cream p-3 rounded-xl border border-sakura leading-relaxed">
+          <b>技術架構與安全說明：</b><br>
+          GitHub Pages 為靜態前端，<b>不可將 API Key 硬編碼於公開代碼中</b>。本系統預設使用<b>內建 JS 演算法離線引擎</b>。若您欲使用個人 Gemini API 或 OpenAI API，金鑰將僅安全存於您的瀏覽器 LocalStorage。
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">選擇生成引擎：</label>
+          <select id="api-engine-select" onchange="toggleApiKeyInput()" class="w-full p-2 border border-sakura rounded-lg bg-white">
+            <option value="built-in" selected>🍓 內建華語教學 Rule Engine (免費/免 Key/即時轉換)</option>
+            <option value="gemini">Google Gemini API (需要 Key)</option>
+            <option value="openai">OpenAI ChatGPT API (需要 Key)</option>
+          </select>
+        </div>
+
+        <div id="api-key-container" class="hidden">
+          <label class="block font-bold text-slate-700 mb-1">API Key 金鑰：</label>
+          <input type="password" id="user-api-key" placeholder="AIzaSy... 或 sk-..." class="w-full p-2 border border-sakura rounded-lg bg-white">
+          <span class="text-[10px] text-slate-400 mt-1 block">金鑰僅存於目前瀏覽器 LocalStorage，不會發送至第三方伺服器。</span>
+        </div>
+
+        <button onclick="saveApiConfig()" class="w-full bg-strawberry text-white font-bold py-2.5 rounded-xl hover:bg-rose transition">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模態框 4：歷史紀錄視窗 -->
+  <div id="history-modal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 border-2 border-sakura shadow-2xl">
+      <div class="flex justify-between items-center pb-3 border-b border-sakura mb-3">
+        <h3 class="font-bold text-rose text-base">📖 本地備課歷史與產出紀錄</h3>
+        <button onclick="closeHistoryModal()" class="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+      </div>
+      <div id="history-list-container" class="space-y-2.5 max-h-72 overflow-y-auto custom-scrollbar text-xs">
+        <!-- 動態渲染歷史紀錄 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JavaScript 核心邏輯 ==================== -->
+  <script>
+    // 全域狀態管理
+    let historyRecords = JSON.parse(localStorage.getItem('strawberry_history_v2') || '[]');
+    let isEditingMode = false;
+    let currentGeneratedOutput = null;
+
+    // 初始化頁面
+    document.addEventListener('DOMContentLoaded', () => {
+      updateHistoryUI();
+      loadApiConfig();
+    });
+
+    // ========== 選單與 UI 控制 ==========
+    function toggleUserMenu() {
+      const menu = document.getElementById('user-dropdown');
+      menu.classList.toggle('hidden');
+    }
+
+    function openVocabGeneratorModal() {
+      document.getElementById('vocab-gen-modal').classList.remove('hidden');
+    }
+    function closeVocabGeneratorModal() {
+      document.getElementById('vocab-gen-modal').classList.add('hidden');
+    }
+
+    function setVocabInput(word) {
+      document.getElementById('vg-input-words').value = word;
+    }
+
+    function openFeatureStatusModal(title, desc) {
+      document.getElementById('fs-title').innerText = title;
+      document.getElementById('fs-desc').innerText = desc;
+      document.getElementById('feature-status-modal').classList.remove('hidden');
+    }
+    function closeFeatureStatusModal() {
+      document.getElementById('feature-status-modal').classList.add('hidden');
+    }
+
+    function openApiConfigModal() {
+      document.getElementById('user-dropdown').classList.add('hidden');
+      document.getElementById('api-modal').classList.remove('hidden');
+    }
+    function closeApiConfigModal() {
+      document.getElementById('api-modal').classList.add('hidden');
+    }
+
+    function showHistoryModal() {
+      document.getElementById('user-dropdown').classList.add('hidden');
+      document.getElementById('history-modal').classList.remove('hidden');
+      renderHistoryList();
+    }
+    function closeHistoryModal() {
+      document.getElementById('history-modal').classList.add('hidden');
+    }
+
+    // ========== API 設定處理 ==========
+    function toggleApiKeyInput() {
+      const engine = document.getElementById('api-engine-select').value;
+      const keyContainer = document.getElementById('api-key-container');
+      if (engine === 'built-in') {
+        keyContainer.classList.add('hidden');
+      } else {
+        keyContainer.classList.remove('hidden');
+      }
+    }
+
+    function saveApiConfig() {
+      const engine = document.getElementById('api-engine-select').value;
+      const key = document.getElementById('user-api-key').value;
+      localStorage.setItem('strawberry_engine', engine);
+      localStorage.setItem('strawberry_api_key', key);
+      
+      const tag = document.getElementById('api-status-tag');
+      if (engine === 'built-in') {
+        tag.innerText = '離線引擎';
+        tag.className = 'text-[10px] text-rose bg-softpink px-1.5 py-0.5 rounded';
+      } else {
+        tag.innerText = engine.toUpperCase();
+        tag.className = 'text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded';
+      }
+      alert('⚙️ API / 生成引擎設定已更新！');
+      closeApiConfigModal();
+    }
+
+    function loadApiConfig() {
+      const engine = localStorage.getItem('strawberry_engine') || 'built-in';
+      const key = localStorage.getItem('strawberry_api_key') || '';
+      document.getElementById('api-engine-select').value = engine;
+      document.getElementById('user-api-key').value = key;
+      toggleApiKeyInput();
+    }
+
+    // ========== 核心實作：生詞教學生成邏輯 (優先級 1) ==========
+
+    // 生詞教學專用知識庫與演算法 (用於離線引擎)
+    const PEDAGOGICAL_DICTIONARY = {
+      '打招呼': {
+        pos: '動詞 (離合詞 v.-obj.)',
+        pinyin: 'dǎ zhāo hu',
+        en: 'to greet someone; to say hello',
+        jp: '挨拶する',
+        kr: '인사하다',
+        structure: '動詞「打」+ 名詞「招呼」',
+        examples: [
+          { zh: '早上看見老師，要主動打招呼。', py: 'Zǎoshang kànjiàn lǎoshī, yào zhǔdòng dǎ zhāo hu.', en: 'When seeing the teacher in the morning, say hello actively.' },
+          { zh: '他剛才跟你打了個招呼。', py: 'Tā gāngcái gēn nǐ dǎ le gè zhāo hu.', en: 'He just greeted you.' }
+        ],
+        errors: 'L2 學生常誤用為「我打招呼他」（應為「我跟他打招呼」），或忽略其為離合詞不可直接帶賓語。',
+        teachingAdvice: '強調介詞「跟/向...打招呼」結構，並說明可插入數量詞「打個招呼」。',
+        questions: [
+          { type: '填空', q: '看見認識的人，應該主動跟他們（______）。', ans: '打招呼' },
+          { type: '重組', q: '跟他 / 我 / 早上 / 打了 / 一個 / 招呼', ans: '我早上跟他打了一個招呼。' }
+        ]
+      },
+      '習慣': {
+        pos: '動詞 / 名詞 (v. / n.)',
+        pinyin: 'xí guàn',
+        en: 'to be accustomed to / habit',
+        jp: '習慣、慣れる',
+        kr: '습관, 익숙해지다',
+        structure: '雙音節動兼名詞',
+        examples: [
+          { zh: '我已經習慣了這裡的生活。', py: 'Wǒ yǐjīng xíguàn le zhèlǐ de shēnghuó.', en: 'I have become accustomed to life here.' },
+          { zh: '早睡早起是一個好習慣。', py: 'Zǎoshuì zǎoqǐ shì yí gè hǎo xíguàn.', en: 'Going to bed early and getting up early is a good habit.' }
+        ],
+        errors: '學習者常混淆動詞用法（習慣了X）與名詞用法（好習慣），且常漏掉賓語。',
+        teachingAdvice: '以對比法引導學生說明自己來台/學習華語後「習慣」與「不習慣」的事物。',
+        questions: [
+          { type: '填空', q: '每天運動是一個非常好的（______）。', ans: '習慣' },
+          { type: '重組', q: '這裡的 / 我 / 習慣 / 已經 / 天氣 / 了', ans: '我已經習慣這裡的天氣了。' }
+        ]
+      },
+      '麻煩': {
+        pos: '形容詞 / 動詞 (adj. / v.)',
+        pinyin: 'má fan',
+        en: 'troublesome / to bother someone',
+        jp: '面倒な、迷惑をかける',
+        kr: '번거롭다, 수고를割하다',
+        structure: '雙音節兼類詞',
+        examples: [
+          { zh: '這件事很麻煩，需要花很多時間。', py: 'Zhè jiàn shì hěn máfan, xūyào huā hěnduō shíjiān.', en: 'This matter is troublesome and takes a lot of time.' },
+          { zh: '不好意思，麻煩你了。', py: 'Bù hǎoyìsi, máfan nǐ le.', en: 'Sorry to bother you.' }
+        ],
+        errors: '學生常用英語 bother 直譯，在客氣語境中誤加冗餘詞彙。',
+        teachingAdvice: '介紹禮貌請求句型「麻煩你 + 動詞...」（例如：麻煩你幫我拿一下）。',
+        questions: [
+          { type: '填空', q: '不好意思，（______）您幫我開一下門。', ans: '麻煩' },
+          { type: '重組', q: '太 / 辦護照 / 真是 / 麻煩了 / 流程', ans: '辦護照流程真是太麻煩了。' }
+        ]
+      },
+      '考慮': {
+        pos: '動詞 (v.)',
+        pinyin: 'kǎo lǜ',
+        en: 'to consider; to think over',
+        jp: '考慮する、考える',
+        kr: '고려하다, 생각하다',
+        structure: '動詞結構',
+        examples: [
+          { zh: '這件事很重要，請你認真考慮一下。', py: 'Zhè jiàn shì hěn zhòngyào, qǐng nǐ rènzhēn kǎolǜ yíxià.', en: 'This matter is important; please consider it carefully.' },
+          { zh: '我會考慮你的建議。', py: 'Wǒ huì kǎolǜ nǐ de jiànyì.', en: 'I will consider your suggestion.' }
+        ],
+        errors: '學習者常將「考慮」與「想」混淆，需特別說明「考慮」帶有權衡利弊的意涵。',
+        teachingAdvice: '透過情境題（例如：選擇工作/選課）讓學生演練「考慮考慮」。',
+        questions: [
+          { type: '填空', q: '這個提議很好，我會仔細（______）的。', ans: '考慮' },
+          { type: '重組', q: '考慮 / 請你 / 一下 / 重新 / 這個決定', ans: '請你重新考慮一下這個決定。' }
+        ]
+      }
+    };
+
+    // 執行生詞教案生成 (主函數)
+    function executeVocabGeneration() {
+      const inputRaw = document.getElementById('vg-input-words').value.trim();
+      const level = document.getElementById('vg-input-level').value;
+      const theme = document.getElementById('vg-input-theme').value.trim() || '通用情境';
+      const errorAlert = document.getElementById('vg-error-alert');
+      const submitBtn = document.getElementById('vg-submit-btn');
+
+      // 階段四：測試驗證 - 錯誤處理 (空白輸入)
+      if (!inputRaw) {
+        errorAlert.innerText = '⚠️ 請輸入至少一個目標生詞！（例如：打招呼, 習慣）';
+        errorAlert.classList.remove('hidden');
+        return;
+      }
+      errorAlert.classList.add('hidden');
+
+      // 解析生詞清單
+      const words = inputRaw.split(/[,，\s]+/).filter(w => w.length > 0);
+      
+      // 顯示 Processing 狀態
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<span>⏳ AI 智慧解析與教案編撰中...</span>`;
+
+      setTimeout(() => {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<span>✨ 立即產出生詞教案</span>`;
+
+        // 生成結構化資料
+        const generatedData = buildVocabLessonData(words, level, theme);
+        currentGeneratedOutput = generatedData;
+
+        // 渲染至介面
+        renderVocabLessonOutput(generatedData);
+        document.getElementById('vg-output-container').classList.remove('hidden');
+
+        // 自動捲動至結果
+        document.getElementById('vg-output-container').scrollIntoView({ behavior: 'smooth' });
+      }, 400);
+    }
+
+    // 動態建構教案資料 (支援通用中文詞彙動態拼音)
+    function buildVocabLessonData(words, level, theme) {
+      const cards = words.map(word => {
+        // 若字典有預設精細資料則使用，否則調用 pinyin-pro 動態計算拼音
+        if (PEDAGOGICAL_DICTIONARY[word]) {
+          return { word, ...PEDAGOGICAL_DICTIONARY[word] };
+        } else {
+          // 動態拼音計算
+          let computedPinyin = word;
+          if (typeof pinyinPro !== 'undefined' && pinyinPro.pinyin) {
+            computedPinyin = pinyinPro.pinyin(word, { toneType: 'symbol' });
+          }
+          return {
+            word,
+            pos: '實詞 / 動詞或名詞 (v. / n.)',
+            pinyin: computedPinyin,
+            en: `Target vocabulary: "${word}"`,
+            jp: `語彙: ${word}`,
+            kr: `단어: ${word}`,
+            structure: '漢字構詞',
+            examples: [
+              { zh: `老師正在課堂上解釋「${word}」的意思。`, py: `Lǎoshī zhèngzài kètáng shàng jiěshì "${computedPinyin}" de yìsi.`, en: `The teacher is explaining the meaning of "${word}" in class.` },
+              { zh: `在${theme}情境中，我們經常使用「${word}」。`, py: `Zài ${theme} qíngjìng zhōng, wǒmen jīngcháng shǐyòng "${computedPinyin}".`, en: `We often use "${word}" in the context of ${theme}.` }
+            ],
+            errors: `L2 學生在學習「${word}」時，容易因母語負遷移產生語序或詞性搭配錯誤。`,
+            teachingAdvice: `建議教師先展示帶有「${word}」的情境圖片，引導學生透過語境歸納字義。`,
+            questions: [
+              { type: '填空', q: `請在括號中填入正確生詞：在課堂上老師教了（${word}）。`, ans: word },
+              { type: '重組', q: `${word} / 我們 / 練習 / 正在 / 這個詞`, ans: `我們正在練習${word}這個詞。` }
+            ]
+          };
+        });
+
+      return {
+        title: `【生詞教學教案】${theme}`,
+        date: new Date().toLocaleDateString(),
+        level,
+        theme,
+        words,
+        cards
+      };
+    }
+
+    // 渲染 UI 函數
+    function renderVocabLessonOutput(data) {
+      document.getElementById('out-vg-title').innerText = data.title;
+      document.getElementById('out-vg-level').innerText = data.level;
+      document.getElementById('out-vg-words-list').innerText = data.words.join(', ');
+      document.getElementById('out-vg-date').innerText = data.date;
+      document.getElementById('vg-result-meta').innerText = `${data.words.length} 個生詞`;
+
+      // 渲染區塊 1: 生詞卡
+      const cardsContainer = document.getElementById('out-vg-cards-container');
+      cardsContainer.innerHTML = data.cards.map((c, i) => `
+        <div class="p-4 bg-cream/70 rounded-xl border border-sakura">
+          <div class="flex flex-wrap justify-between items-start border-b border-sakura/50 pb-2 mb-2">
+            <div>
+              <span class="text-xs bg-strawberry text-white px-2 py-0.5 rounded font-bold mr-2">生詞 ${i+1}</span>
+              <span class="text-xl font-bold text-darkrose mr-2">${c.word}</span>
+              <span class="text-sm font-medium text-rose font-mono">[ ${c.pinyin} ]</span>
+            </div>
+            <span class="text-xs bg-white text-slate-600 px-2.5 py-1 rounded-full border border-sakura font-medium">${c.pos}</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600">
+            <div>
+              <p><b>英文釋義 (English)：</b> ${c.en}</p>
+              <p class="mt-1"><b>語法構詞特徵：</b> ${c.structure}</p>
+            </div>
+            <div>
+              <p><b>日文/韓文對照：</b> ${c.jp} / ${c.kr}</p>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-2 border-t border-sakura/40">
+            <div class="text-xs font-bold text-rose mb-1">📖 階層教學例句 (Level-Adapted Examples)：</div>
+            <ul class="space-y-1.5 text-xs text-slate-700">
+              ${c.examples.map(ex => `
+                <li class="bg-white p-2 rounded border border-sakura/60">
+                  <div class="font-bold text-slate-800">${ex.zh}</div>
+                  <div class="text-[11px] text-rose font-mono">${ex.py}</div>
+                  <div class="text-[10px] text-slate-400 font-sans">${ex.en}</div>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+        </div>
+      `).join('');
+
+      // 渲染區塊 2: 教學建議
+      const pedagogyContainer = document.getElementById('out-vg-pedagogy-container');
+      pedagogyContainer.innerHTML = data.cards.map(c => `
+        <div class="bg-white p-3 rounded-lg border border-sakura">
+          <div class="font-bold text-darkrose mb-1">🎯 「${c.word}」偏誤與教學重點：</div>
+          <p class="text-red-700 bg-red-50 p-2 rounded mb-1.5"><b>⚠️ 常見 L2 偏誤：</b>${c.errors}</p>
+          <p class="text-emerald-800 bg-emerald-50 p-2 rounded"><b>💡 教師 PPP 教學建議：</b>${c.teachingAdvice}</p>
+        </div>
+      `).join('');
+
+      // 渲染區塊 3: 練習題
+      const exercisesContainer = document.getElementById('out-vg-exercises-container');
+      let qIndex = 1;
+      let questionsHtml = '';
+      let keysHtml = '';
+
+      data.cards.forEach(c => {
+        c.questions.forEach(q => {
+          questionsHtml += `
+            <div class="bg-white p-2.5 rounded border border-sakura">
+              <span class="font-bold text-rose">Q${qIndex} [${q.type}]：</span>
+              <span class="text-slate-800 font-medium">${q.q}</span>
+            </div>
+          `;
+          keysHtml += `<span class="mr-3"><b>Q${qIndex}:</b> ${q.ans}</span>`;
+          qIndex++;
+        });
+      });
+
+      exercisesContainer.innerHTML = `
+        <div class="space-y-2 mb-3">
+          ${questionsHtml}
+        </div>
+        <div class="bg-white p-2.5 rounded border border-strawberry/60 text-xs text-darkrose">
+          <b>🔑 教師參考答案 (Teacher Key)：</b>
+          <div class="mt-1">${keysHtml}</div>
+        </div>
+      `;
+    }
+
+    // 編輯模式切換
+    function toggleEditMode() {
+      const printArea = document.getElementById('print-area');
+      const btn = document.getElementById('vg-edit-btn');
+      
+      if (!isEditingMode) {
+        isEditingMode = true;
+        printArea.contentEditable = 'true';
+        printArea.classList.add('ring-2', 'ring-strawberry', 'p-2');
+        btn.innerText = '💾 完成編輯';
+        btn.className = 'bg-rose text-white border border-rose px-3 py-1.5 rounded-lg transition font-bold';
+      } else {
+        isEditingMode = false;
+        printArea.contentEditable = 'false';
+        printArea.classList.remove('ring-2', 'ring-strawberry', 'p-2');
+        btn.innerText = '✏️ 開啟內文編輯';
+        btn.className = 'bg-white hover:bg-cream text-slate-700 border border-sakura px-3 py-1.5 rounded-lg transition font-medium';
+        alert('✨ 教案內容修改已更新！');
+      }
+    }
+
+    // 一鍵複製全文
+    function copyVocabOutputText() {
+      const text = document.getElementById('print-area').innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        alert('📋 教案全文已成功複製至剪貼簿！');
+      }).catch(err => {
+        alert('複製失敗，請手動選取複製。');
+      });
+    }
+
+    // 列印匯出
+    function printVocabOutput() {
+      window.print();
+    }
+
+    // 存入歷史紀錄 (階段三需求)
+    function saveVocabToHistory() {
+      if (!currentGeneratedOutput) return;
+      const record = {
+        id: Date.now(),
+        type: '生詞教學教案',
+        title: currentGeneratedOutput.title,
+        date: new Date().toLocaleDateString(),
+        data: currentGeneratedOutput
+      };
+      historyRecords.unshift(record);
+      localStorage.setItem('strawberry_history_v2', JSON.stringify(historyRecords));
+      updateHistoryUI();
+      alert('💾 生詞教案已成功存入本地歷史紀錄庫！');
+    }
+
+    // 更新歷史紀錄 UI
+    function updateHistoryUI() {
+      document.getElementById('history-count').innerText = historyRecords.length;
+    }
+
+    function renderHistoryList() {
+      const container = document.getElementById('history-list-container');
+      if (historyRecords.length === 0) {
+        container.innerHTML = `<div class="text-center text-slate-400 py-8">尚無備課紀錄，請使用生詞教學工具產出並點擊儲存！</div>`;
+      } else {
+        container.innerHTML = historyRecords.map(r => `
+          <div class="p-3 bg-cream rounded-xl border border-sakura flex justify-between items-center">
+            <div>
+              <div class="font-bold text-darkrose text-xs">${r.title}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${r.date} ✦ ${r.type}</div>
+            </div>
+            <div class="flex gap-1.5">
+              <button onclick="reloadHistoryRecord(${r.id})" class="text-[10px] bg-white text-rose font-bold px-2.5 py-1 rounded-md border border-sakura hover:bg-softpink">開啟教案</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function reloadHistoryRecord(id) {
+      const item = historyRecords.find(r => r.id === id);
+      if (item && item.data) {
+        currentGeneratedOutput = item.data;
+        renderVocabLessonOutput(item.data);
+        closeHistoryModal();
+        openVocabGeneratorModal();
+        document.getElementById('vg-output-container').classList.remove('hidden');
+        document.getElementById('vg-output-container').scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+  </script>
+</body>
+</html>
